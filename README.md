@@ -44,7 +44,12 @@ Keep `-O2`: the engine has a fixed time per move, so a faster build searches dee
 
 ## How to play
 
-When the game starts, choose white (`w`), black (`b`) or two players (`2`). Then type your moves:
+When the game starts, it asks two questions:
+
+1. **Difficulty:** how many seconds the engine can think per move, from `1` (easiest) to `60` (hardest). Press Enter for 5.
+2. **Side:** white (`w`), black (`b`) or two players (`2`).
+
+Then type your moves:
 
 | Type | What it does |
 |---|---|
@@ -78,11 +83,9 @@ Not supported yet:
 ## How the engine works
 
 - **Search:** minimax with alpha-beta pruning, split across 4 threads.
-- **Time limit:** it searches one move deeper at a time for up to 5 seconds, then plays the best move from the last search it completed.
+- **Time limit:** it searches one move deeper at a time for as long as the difficulty you chose allows, then plays the best move from the last search it completed.
 - **Captures and checks:** at the end of each line it keeps following captures, and checks for a few moves, so it doesn't stop in the middle of an exchange.
 - **Evaluation:** material, plus a score for where each piece stands. When one side is far ahead, the position of the kings also counts.
-
-To change the thinking time, edit the `5` in `Engine::getTimedMove(board, turn, 5)` in `Game.h`.
 
 ## Project structure
 

@@ -10,6 +10,7 @@
 #include <chrono>
 #include <iostream>
 #include <map>
+#include <sstream>
 
 using namespace std;
 
@@ -286,6 +287,24 @@ void Game::startGame(){
 
     string input;
     cout<<"Welcome to chess!"<<endl;
+
+    // Difficulty: more thinking time makes the engine stronger
+    int seconds = 0;
+    while(seconds == 0){
+        cout<<"Difficulty: how many seconds can the engine think per move? 1 (easiest) to 60 (hardest), Enter for 5: "<<flush;
+        string line, word, extra;
+        if(!getline(cin, line)) return;
+        istringstream words(line);
+        words>>word>>extra;
+        if(word == "quit") return;
+        if(word == "") seconds = 5;
+        else if(extra == "" && word.size() <= 2 && word.find_first_not_of("0123456789") == string::npos) seconds = stoi(word);
+        if(seconds < 1 || seconds > 60){
+            cout<<"Please type a whole number from 1 to 60."<<endl;
+            seconds = 0;
+        }
+    }
+
     do{
         cout<<"Play as white (w), black (b), or two players (2)? "<<flush;
         if(!readInput(input) || input == "quit") return;
@@ -365,8 +384,8 @@ void Game::startGame(){
         }
 
         if(engineMove){
-            cout<<"Engine is thinking (up to 5 seconds)..."<<endl;
-            auto best = Engine::getTimedMove(board, turn, 5);
+            cout<<"Engine is thinking (up to "<<seconds<<(seconds == 1 ? " second" : " seconds")<<")..."<<endl;
+            auto best = Engine::getTimedMove(board, turn, seconds);
             from = best.first;
             to = best.second.first;
             if(!Helper::isLegalMove(board, turn, from, to)) from = legal[0].first, to = legal[0].second;

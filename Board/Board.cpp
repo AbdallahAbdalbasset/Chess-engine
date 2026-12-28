@@ -154,7 +154,7 @@ bool Board::canQueenSideCasle(Color color){
         int i = 1;
         while(i<4) if(board[i++][0]!=nullptr)return false;
         
-        i = 1;
+        i = 2; // The king does not pass through the b file
         while(i<4){
             board[i][0] = board[4][0];
             board[4][0] = nullptr;
@@ -178,7 +178,7 @@ bool Board::canQueenSideCasle(Color color){
         int i = 1;
         while(i<4) if(board[i++][7]!=nullptr)return false;
         
-        i = 1;
+        i = 2; // The king does not pass through the b file
         while(i<4){
             board[i][7] = board[4][7];
             board[4][7] = nullptr;

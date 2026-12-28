@@ -1,47 +1,103 @@
 # Chess Engine
 
-This is a C++ chess game featuring a console-based board and a chess engine powered by the Minimax algorithm with Alpha-Beta pruning.
+A chess game for the terminal, written in C++17. Play against the built-in engine or against a friend on the same computer. It uses only the C++ standard library.
 
-## Features
-- **Chess Engine**: Uses Minimax with Alpha-Beta pruning for efficient move evaluation.
-- **Console-based Chess Board**: Play chess directly in the terminal.
-- **Two Player Mode**: Play against another human or challenge the chess engine.
+```
+      a     b     c     d     e     f     g     h
 
-## Installation
+8     BR    BN    BB    BQ    BK    BB    BN    BR    8
 
-1. Clone the repository:
-   ```sh
-   git clone https://github.com/AbdallahAbdalbasset/Chess-engine.git
-   ```
-2. Navigate to the directory
-   ```sh
-   cd chess-engine
-   ```
-3. Run the game:
-   ```sh
-   ./chess
-   ```
-## Compile the project using g++:
-   ```sh
-   g++ -std=c++17 *.cpp Board/Board.cpp Engine/Engine.cpp Board/Pieces/Sources/*.cpp Helper/Helper.cpp -o chess
-   ```
+7     BP    BP    BP    BP    BP    BP    BP    BP    7
 
-## Usage
+6     --    --    --    --    --    --    --    --    6
 
-- Start the game and follow the console instructions.
-- Choose the play mode by entering a number:
-  - `0` - Print valid moves for specific Piece 
-  - `1` - The engine plays a White move.
-  - `2` - The engine plays a Black move.
-  - `3` - Play a Manual move.
-- Enter moves using board coordinates:
-  - Example: `d2d4` moves the piece from `d2` square to `d4` square.
+5     --    --    --    --    --    --    --    --    5
 
-## Future Improvements
-- Implement an opening book to speed up early-game decisions.
-- Implement bitboards for optimized board representation.
-- Add a transposition table to enhance engine efficiency.
-- Develop a GUI for an interactive chessboard experience.
+4     --    --    --    --    WP    --    --    --    4
 
+3     --    --    --    --    --    --    --    --    3
 
+2     WP    WP    WP    WP    --    WP    WP    WP    2
 
+1     WR    WN    WB    WQ    WK    WB    WN    WR    1
+
+      a     b     c     d     e     f     g     h
+
+White played e2e4
+Black to move (or help):
+```
+
+`W` is white and `B` is black, followed by the piece: `P` pawn, `R` rook, `N` knight, `B` bishop, `Q` queen, `K` king.
+
+## Getting started
+
+You need a compiler that supports C++17. The game has been built and tested on macOS.
+
+```sh
+git clone https://github.com/AbdallahAbdalbasset/Chess-engine.git
+cd Chess-engine
+g++ -std=c++17 -O2 -pthread main.cpp Board/Board.cpp Engine/Engine.cpp Board/Pieces/Sources/*.cpp Helper/Helper.cpp -o chess
+./chess
+```
+
+Keep `-O2`: the engine has a fixed time per move, so a faster build searches deeper and plays better.
+
+## How to play
+
+When the game starts, choose white (`w`), black (`b`) or two players (`2`). Then type your moves:
+
+| Type | What it does |
+|---|---|
+| `e2e4` | Move the piece on e2 to e4 |
+| `e2` | Show where the piece on e2 can go |
+| `o-o` | Castle king side (`e1g1` or `e8g8` also works) |
+| `o-o-o` | Castle queen side (`e1c1` or `e8c8` also works) |
+| `go` | Let the engine play this move for you |
+| `help` | List the commands |
+| `quit` | Leave the game |
+
+Capital letters, spaces and dashes don't matter, so `E2 - E4` works too. To capture en passant, type the square your pawn lands on, such as `e5d6`.
+
+If a move isn't allowed, the game tells you why and lets you try again:
+
+```
+White to move (or help): a1a5
+The rook on a1 can't move to a5. Type a1 to see its moves.
+```
+
+## Rules
+
+Supported: all piece moves, castling, en passant, promotion, check, checkmate and stalemate.
+
+Not supported yet:
+
+- Promoting to anything other than a queen
+- Draws by threefold repetition or the 50-move rule
+- Draws by insufficient material, except when only the two kings are left
+
+## How the engine works
+
+- **Search:** minimax with alpha-beta pruning, split across 4 threads.
+- **Time limit:** it searches one move deeper at a time for up to 5 seconds, then plays the best move from the last search it completed.
+- **Captures and checks:** at the end of each line it keeps following captures, and checks for a few moves, so it doesn't stop in the middle of an exchange.
+- **Evaluation:** material, plus a score for where each piece stands. When one side is far ahead, the position of the kings also counts.
+
+To change the thinking time, edit the `5` in `Engine::getTimedMove(board, turn, 5)` in `Game.h`.
+
+## Project structure
+
+| Path | Contents |
+|---|---|
+| `main.cpp` | Starts the game |
+| `Game.h` | User interface, game loop and sample positions |
+| `Board/` | The board, and how each piece moves |
+| `Engine/` | Move search and evaluation |
+| `Helper/` | Playing and undoing moves, and the check, checkmate and legal move rules |
+| `Tests/` | Piece tests (not run by the game) |
+
+## Ideas for later
+
+- Opening book
+- Transposition table, to avoid searching the same position twice
+- Bitboards, for faster move generation
+- Graphical interface

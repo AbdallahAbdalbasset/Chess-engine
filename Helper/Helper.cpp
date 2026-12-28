@@ -171,10 +171,14 @@ void Helper::queenSideUncasle(Board& board, Color color){
 
 void Helper::playMove(Board& board, Color color, pair<int, int> from, pair<int, int> to, shared_ptr<Piece> fromPiece, shared_ptr<Piece> toPiece, int threadId){
     dataStore.push(board, threadId);// Save moves
+    board.enPassant = {-1, -1};
 
     if(to.first == KING_SIDE_CASLE) {kingSideCasle(board, color);}
     else if(to.first == QUEEN_SIDE_CASLE) {queenSideCasle(board, color);}
     else{
+        if(isEnPassant(board, from, to)) board.board[to.first][from.second] = nullptr;
+        if(fromPiece && fromPiece->name == "P" && abs(to.second - from.second) == 2) board.enPassant = {from.first, (from.second + to.second) / 2};
+
         if(fromPiece) fromPiece->position = to;
         board.board[to.first][to.second] = fromPiece;
     
@@ -185,26 +189,12 @@ void Helper::playMove(Board& board, Color color, pair<int, int> from, pair<int, 
             board.board[to.first][to.second] = createQueen(fromPiece->color, fromPiece->position);
         }
 
-        if(board.board[from.first][from.second]&&board.board[from.first][from.second]->name == "K"){
-            if(color == Color::WHITE){
-                board.whiteKingSideCasle = false;
-                board.whiteQueenSideCasle = false;
-            }else{
-                board.blackKingSideCasle = false;
-                board.blackQueenSideCasle = false;
-            }
-        }
-
-        if(board.board[from.first][from.second]&&board.board[from.first][from.second]->name == "R"){
-            if(color == Color::WHITE){
-                if(from.first == 0&&from.second == 7) board.whiteKingSideCasle = false;
-                else if(from.first == 0&&from.second == 0) board.whiteQueenSideCasle = false;
-            }else{
-                if(from.first == 7&&from.second == 7) board.blackKingSideCasle = false;
-                else if(from.first == 7&&from.second == 0) board.blackQueenSideCasle = false;
-            }
-
-        }
+        // Castling is lost once a king or rook leaves its square, or a rook is taken
+        auto touches = [&](int i, int j){ return from == make_pair(i, j) || to == make_pair(i, j); };
+        if(touches(4, 0) || touches(7, 0)) board.whiteKingSideCasle = false;
+        if(touches(4, 0) || touches(0, 0)) board.whiteQueenSideCasle = false;
+        if(touches(4, 7) || touches(7, 7)) board.blackKingSideCasle = false;
+        if(touches(4, 7) || touches(0, 7)) board.blackQueenSideCasle = false;
     }
     
     board.prepareMoves();
@@ -221,6 +211,10 @@ void Helper::unPlayMove(Board& board, Color color, pair<int, int> from, pair<int
     
         if(toPiece) toPiece->position = from;
         board.board[from.first][from.second] = toPiece;
+
+        // A pawn that changed file without taking a piece on its square took en passant
+        if(fromPiece && fromPiece->name == "P" && !toPiece && from.first != to.first)
+            board.board[from.first][to.second] = createPawn(color == Color::WHITE ? Color::BLACK : Color::WHITE, {from.first, to.second});
     }
 
     board.whiteKingSideCasle = casleData[0];
@@ -232,12 +226,39 @@ void Helper::unPlayMove(Board& board, Color color, pair<int, int> from, pair<int
     //board.reprepareMoves(from, to);
 }
 
-bool Helper::isValidMove(Board board, pair<int, int> to, Color color){
+bool Helper::isValidMove(Board& board, pair<int, int> to, Color color){
     // We should not take our own pieces
     if(board.board[to.first][to.second] != nullptr
     && board.board[to.first][to.second]->color == color)return false;
 
     return true;
+}
+
+bool Helper::isEnPassant(Board& board, pair<int, int> from, pair<int, int> to){
+    if(isEmptySquare(board, from.first, from.second) || !isEmptySquare(board, to.first, to.second)) return false;
+    return board.board[from.first][from.second]->name == "P" && from.first != to.first;
+}
+
+bool Helper::isLegalMove(Board& board, Color color, pair<int, int> from, pair<int, int> to){
+    // The move must not leave our own king in check
+    auto isSafe = [&](pair<int, int> from, pair<int, int> to){
+        Board copy = copyBoard(board);
+        if(isEnPassant(copy, from, to)) copy.board[to.first][from.second] = nullptr;
+        copy.board[to.first][to.second] = copy.board[from.first][from.second];
+        copy.board[from.first][from.second] = nullptr;
+        copy.prepareMoves();
+        return !isCheck(copy, color);
+    };
+
+    int row = color == Color::WHITE ? 0 : 7;
+    if(to.first == KING_SIDE_CASLE) return board.canKingSideCasle(color) && isSafe({4, row}, {5, row}) && isSafe({4, row}, {6, row});
+    if(to.first == QUEEN_SIDE_CASLE) return board.canQueenSideCasle(color) && isSafe({4, row}, {3, row}) && isSafe({4, row}, {2, row});
+    if(!isInBoard(from.first, from.second) || !isInBoard(to.first, to.second)) return false;
+
+    auto piece = board.board[from.first][from.second];
+    if(piece == nullptr || piece->color != color || !isValidMove(board, to, color)) return false;
+    if(find(piece->moves.begin(), piece->moves.end(), to) == piece->moves.end()) return false;
+    return isSafe(from, to);
 }
 
 shared_ptr<Piece> Helper::createPawn(Color color, pair<int, int> position){
@@ -299,8 +320,9 @@ Board Helper::copyBoard(Board board){
     copy.whiteKingSideCasle = board.whiteKingSideCasle;
     copy.whiteQueenSideCasle = board.whiteQueenSideCasle;
     copy.blackKingSideCasle = board.blackKingSideCasle;
-    copy.blackQueenSideCasle = board.blackKingSideCasle;
+    copy.blackQueenSideCasle = board.blackQueenSideCasle;
     copy.lastMove = board.lastMove;
+    copy.enPassant = board.enPassant;
     
     for(int i = 0;i<8;i++){
         for(int j = 0;j<8;j++){
@@ -339,7 +361,7 @@ bool Helper::isStalemate(vector<pair<pair<int, int>, pair<pair<int, int>, int>>>
     return false;
 }
 
-bool Helper::isBishopOrQueenAttackKing(Board board, Color color, pair<int, int> kingPosition){
+bool Helper::isBishopOrQueenAttackKing(Board& board, Color color, pair<int, int> kingPosition){
 // Bishop and Queen
     int i = kingPosition.first;
     int j = kingPosition.second;
@@ -371,7 +393,7 @@ bool Helper::isBishopOrQueenAttackKing(Board board, Color color, pair<int, int> 
     return false;
 }
 
-bool Helper::isRookOrQueenAttackKing(Board board, Color color, pair<int, int> kingPosition){
+bool Helper::isRookOrQueenAttackKing(Board& board, Color color, pair<int, int> kingPosition){
 // Bishop and Queen
     int i = kingPosition.first;
     int j = kingPosition.second;
@@ -403,7 +425,7 @@ bool Helper::isRookOrQueenAttackKing(Board board, Color color, pair<int, int> ki
     return false;
 }
 
-bool Helper::isKnightAttackKing(Board board, Color color, pair<int, int> kingPosition){
+bool Helper::isKnightAttackKing(Board& board, Color color, pair<int, int> kingPosition){
     int i = kingPosition.first;
     int j = kingPosition.second;
 
@@ -428,7 +450,7 @@ bool Helper::isKnightAttackKing(Board board, Color color, pair<int, int> kingPos
 
 }
 
-bool Helper::isPawnAttackKing(Board board, Color color, pair<int, int> kingPosition){
+bool Helper::isPawnAttackKing(Board& board, Color color, pair<int, int> kingPosition){
     int increment = -1;
     if(color == Color::BLACK)increment = 1;
     if(haveOpponentPiece(board, color, kingPosition.first + 1, kingPosition.second + increment)&&board.board[kingPosition.first+1][kingPosition.second + increment]->name == "P") return true;
@@ -436,20 +458,23 @@ bool Helper::isPawnAttackKing(Board board, Color color, pair<int, int> kingPosit
     
     return false;
 }
-bool Helper::isThisMoveACheck(Board board, Color color, pair<int, int> from, pair<int, int> to, pair<int, int> kingPosition){
+bool Helper::isThisMoveACheck(Board& board, Color color, pair<int, int> from, pair<int, int> to, pair<int, int> kingPosition){
     assert(isInBoard(from.first, from.second)&&isInBoard(to.first, to.second));
-    board.board[to.first][to.second] = board.board[from.first][from.second];
+    auto fromPiece = board.board[from.first][from.second];
+    auto toPiece = board.board[to.first][to.second];
+    board.board[to.first][to.second] = fromPiece;
     board.board[from.first][from.second] = nullptr;
 
-    if(isPawnAttackKing(board, color, kingPosition)) return true;
-    if(isBishopOrQueenAttackKing(board, color, kingPosition)) return true;
-    if(isRookOrQueenAttackKing(board, color, kingPosition)) return true;
-    if(isKnightAttackKing(board, color, kingPosition)) return true;
+    bool check = isPawnAttackKing(board, color, kingPosition) || isBishopOrQueenAttackKing(board, color, kingPosition)
+              || isRookOrQueenAttackKing(board, color, kingPosition) || isKnightAttackKing(board, color, kingPosition);
 
-    return false;
+    // Undo this move
+    board.board[from.first][from.second] = fromPiece;
+    board.board[to.first][to.second] = toPiece;
+    return check;
 }
 
-void Helper::generateMoves(Board board, Color color, vector<pair<int, pair<pair<int, int>, pair<int, int>>>>& moves, int& size, int threadsCount, int depth, bool onlyTakes){
+void Helper::generateMoves(Board& board, Color color, vector<pair<int, pair<pair<int, int>, pair<int, int>>>>& moves, int& size, int threadsCount, int depth, bool onlyTakes){
     pair<int, pair<pair<int, int>, pair<int, int>>> maxMove;
     maxMove.first = INT_MIN;
 
@@ -477,9 +502,9 @@ void Helper::generateMoves(Board board, Color color, vector<pair<int, pair<pair<
 
                 if(!Helper::isValidMove(board, newPosition, color)) continue;
                 bool isCheck = false;
-                if(onlyTakes && depth < 8)
+                if(onlyTakes && depth <= Engine::maxDepth + 2) // Follow checks only for the first two moves after the full search
                     isCheck = isThisMoveACheck(board, (color==Color::WHITE)? Color::BLACK:Color::WHITE, {i, j}, newPosition, (color==Color::WHITE)?blackKingPosition:whiteKingPosition);
-                if(onlyTakes && board.board[newPosition.first][newPosition.second] == nullptr) {
+                if(onlyTakes && board.board[newPosition.first][newPosition.second] == nullptr && !isEnPassant(board, {i, j}, newPosition)) {
                     if(!isCheck) continue;
                 }
 
@@ -487,7 +512,7 @@ void Helper::generateMoves(Board board, Color color, vector<pair<int, pair<pair<
 
                 if(board.board[newPosition.first][newPosition.second] == nullptr&&!isCheck) continue;
                 if(!isCheck){
-                    moves[size-1].first = max(1, board.board[newPosition.first][newPosition.second]->value );
+                    moves[size-1].first = max(1, board.board[newPosition.first][newPosition.second]->value - board.board[i][j]->value/10); // Cheap piece takes valuable piece first
                     maxMove = max(maxMove, moves[size - 1]);
                 }else{
                     moves[size-1].first = 1000;

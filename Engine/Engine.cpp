@@ -10,6 +10,27 @@ using namespace std;
 int Engine::maxDepth = 4;
 int Engine::threadsCount = 4;
 int Engine::maxValidMovesInChess = 1046;
+chrono::steady_clock::time_point Engine::deadline = chrono::steady_clock::time_point::max(); // No limit
+
+bool Engine::timeUp(){
+    return chrono::steady_clock::now() >= deadline;
+}
+
+// Searches one move deeper each time and returns the best move of the last search that finished in time
+pair<pair<int, int>, pair<pair<int, int>, int>> Engine::getTimedMove(Board& board, Color color, double seconds){
+    deadline = chrono::steady_clock::now() + chrono::milliseconds((int)(seconds*1000));
+    pair<pair<int, int>, pair<pair<int, int>, int>> best = {{-1, -1}, {{-1, -1}, 0}};
+
+    for(maxDepth = 1; maxDepth <= 20; maxDepth++){
+        auto move = getMove(board, color);
+        if(timeUp() && best.second.first.first != -1) break; // Unfinished search
+        if(move.second.first.first != -1) best = move;
+        if(timeUp() || move.second.second > INT_MAX - 1000 || move.second.second < INT_MIN + 1000) break; // No time left or checkmate found
+    }
+
+    deadline = chrono::steady_clock::time_point::max();
+    return best;
+}
 
 pair<pair<int, int>, pair<pair<int, int>, int>> Engine::searchTakesOnly(Board board, Color color, int alpha, int beta, int depth, int threadId){
      if(Helper::isCheck(board, (color == Color::WHITE) ? Color::BLACK : Color::WHITE)){
@@ -38,6 +59,7 @@ pair<pair<int, int>, pair<pair<int, int>, int>> Engine::searchTakesOnly(Board bo
     int start = 0;
     int increment = 1;
     for(int i = start;i<size;i+=increment){
+        if(timeUp()) return ret;
         int row = moves[i].second.first.first;
         int col = moves[i].second.first.second;
         pair<int, int> newPosition = moves[i].second.second;
@@ -108,6 +130,7 @@ pair<pair<int, int>, pair<pair<int, int>, int>> Engine::search(Board board, Colo
     }
 
     for(int i = start;i<size;i+=increment){
+        if(timeUp()) return ret;
         int row = moves[i].second.first.first;
         int col = moves[i].second.first.second;
         pair<int, int> newPosition = moves[i].second.second;

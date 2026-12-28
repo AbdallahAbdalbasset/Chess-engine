@@ -10,9 +10,12 @@ class DataStore{
     private:
     vector<stack<vector<pair<pair<int, int>, vector<pair<int, int>>>>>> Data;
     
+    vector<stack<pair<int, int>>> EnPassant;
+
     public:
     DataStore(int threadsCount){
         Data.resize(threadsCount);
+        EnPassant.resize(threadsCount);
     }
 
     void push(Board& board, int threadId){
@@ -27,6 +30,7 @@ class DataStore{
         }
 
         Data[threadId].push(boardMoves);
+        EnPassant[threadId].push(board.enPassant);
     }
 
     void pop(Board& board, int threadId){
@@ -37,6 +41,9 @@ class DataStore{
         }
 
         Data[threadId].pop();
+
+        board.enPassant = EnPassant[threadId].top();
+        EnPassant[threadId].pop();
 
     }
 };

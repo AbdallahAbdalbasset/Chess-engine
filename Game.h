@@ -16,6 +16,10 @@ using namespace std;
 class Game{
     public:
     void startGame();
+    string squareName(pair<int, int>);
+    string moveName(pair<int, int> from, pair<int, int> to);
+    string moveError(Board&, Color, pair<int, int> from, pair<int, int> to);
+    vector<pair<pair<int, int>, pair<int, int>>> legalMoves(Board&, Color);
     void napilion(Board&);
     void knightsAndTwoRooks(Board&);
     void initialBoard(Board&);
@@ -224,115 +228,154 @@ void Game::takeInNearestMoveTest(Board& board){
     board.board[0][4] = Helper::createPawn(Color::WHITE, {0, 4});
 
 }
+string Game::squareName(pair<int, int> square){
+    return string(1, 'a' + square.first) + char('1' + square.second);
+}
+
+string Game::moveName(pair<int, int> from, pair<int, int> to){
+    if(to.first == KING_SIDE_CASLE) return "o-o";
+    if(to.first == QUEEN_SIDE_CASLE) return "o-o-o";
+    return squareName(from) + squareName(to);
+}
+
+// Explains why a move is not allowed, returns an empty string if the move is legal
+string Game::moveError(Board& board, Color turn, pair<int, int> from, pair<int, int> to){
+    if(Helper::isLegalMove(board, turn, from, to)) return "";
+    if(!Helper::isInBoard(from.first, from.second))
+        return "You can't castle now. The king and rook must not have moved, the squares between them must be empty, and the king can't be in, pass through or land in check.";
+
+    map<string, string> names = {{"P","pawn"},{"R","rook"},{"N","knight"},{"B","bishop"},{"Q","queen"},{"K","king"}};
+    auto piece = board.board[from.first][from.second];
+    auto target = board.board[to.first][to.second];
+    if(!piece) return "There is no piece on " + squareName(from) + ".";
+    if(piece->color != turn) return "The " + names[piece->name] + " on " + squareName(from) + " is not yours, you are playing " + (turn == Color::WHITE ? "white (W)." : "black (B).");
+    if(from == to) return "The piece has to move to a different square.";
+    if(target && target->color == turn) return "Your own " + names[target->name] + " is on " + squareName(to) + ".";
+    if(find(piece->moves.begin(), piece->moves.end(), to) == piece->moves.end())
+        return "The " + names[piece->name] + " on " + squareName(from) + " can't move to " + squareName(to) + ". Type " + squareName(from) + " to see its moves.";
+    return Helper::isCheck(board, turn) ? "You are in check, and that move doesn't stop it." : "That move would put your king in check.";
+}
+
+vector<pair<pair<int, int>, pair<int, int>>> Game::legalMoves(Board& board, Color color){
+    vector<pair<pair<int, int>, pair<int, int>>> legal;
+    for(int i = 0;i<8;i++)
+        for(int j = 0;j<8;j++){
+            if(!board.board[i][j] || board.board[i][j]->color != color) continue;
+            for(auto& to:board.board[i][j]->moves)
+                if(Helper::isLegalMove(board, color, {i, j}, to)) legal.push_back({{i, j}, to});
+        }
+    return legal;
+}
+
 void Game::startGame(){
+    const string help = "  e2e4     move a piece from e2 to e4\n"
+                        "  e2       show where the piece on e2 can go\n"
+                        "  o-o      castle king side (o-o-o for queen side)\n"
+                        "  go       let the engine play this move for you\n"
+                        "  help     show this list\n"
+                        "  quit     leave the game\n"
+                        "Pawns promote to a queen. To take en passant, type the square your pawn lands on, like e5d6.\n";
+    // Reads a line in lower case without spaces and dashes, so "E2 - E4" is the same as "e2e4"
+    auto readInput = [](string& s){
+        string line;
+        if(!getline(cin, line)) return false;
+        s = "";
+        for(unsigned char ch:line) if(!isspace(ch) && ch != '-') s += tolower(ch);
+        return true;
+    };
+
+    string input;
+    cout<<"Welcome to chess!"<<endl;
+    do{
+        cout<<"Play as white (w), black (b), or two players (2)? "<<flush;
+        if(!readInput(input) || input == "quit") return;
+    }while(input != "w" && input != "white" && input != "b" && input != "black" && input != "2");
+    bool enginePlays[2] = {input[0] == 'b', input[0] == 'w'}; // Indexed by Color
+
     Board board;
     initialBoard(board);
     board.prepareMoves();
-    board.printBoard();
+    Color turn = Color::WHITE;
+    string lastMove;
 
-    int c = 1;
-    cout<<"0 Print valid moves for specific Piece"<<endl;
-    cout<<"1 The engine will play white move"<<endl;
-    cout<<"2 The engine will play black move"<<endl;
-    cout<<"3 Play a move manually"<<endl;
+    while(1){
+        string player = turn == Color::WHITE ? "White" : "Black";
+        auto legal = legalMoves(board, turn);
+        bool check = Helper::isCheck(board, turn);
 
-    chrono::duration<double> duration;
-    while(cin>>c){
-        pair<int, int> from, to;
-        pair<pair<int, int>, pair<pair<int, int>, int>> ret;
-        Engine::maxDepth = 4;
-
-        if(c == 0){// Print valid moves for specific Piece
-            cout<<"Enter the position of the piece: ";
-            cin>>from.first>>from.second;
-            for(auto&i:board.board[from.first][from.second]->moves)
-                cout<<i.first<<i.second<<" ";cout<<endl;
-            continue;
-        }else if(c == 1){// white move
-            Engine::maxDepth = 2;
-            int movesCnt = 0;
-            while(Engine::maxDepth<6||duration.count()*movesCnt<=100){
-                if(Engine::maxDepth!=2)
-                    cout<<"Calculating..., Depth : "<<Engine::maxDepth<<",Expected Time : "<<duration.count()*movesCnt<<" Seconds"<<endl;
-                
-                int oldDepth = Engine::maxDepth;
-                auto start = chrono::high_resolution_clock::now();
-                ret = Engine::getMove(board, Color::WHITE);
-                auto end = chrono::high_resolution_clock::now();
-                duration = chrono::duration_cast<chrono::microseconds>(end - start);
-                vector<pair<int, pair<pair<int, int>, pair<int, int>>>> moves(Engine::maxValidMovesInChess);
-                int blackSize = 0, whiteSize = 0;
-                Helper::generateMoves(board, Color::BLACK, moves, blackSize, 1, 0, 0);
-                Helper::generateMoves(board, Color::WHITE, moves, whiteSize, 1, 0, 0);
-                movesCnt = max(blackSize, whiteSize);
-                Engine::maxDepth = oldDepth + 2;
-                break;
-            }
-            if(ret.second.first.first == KING_SIDE_CASLE||ret.second.first.first==QUEEN_SIDE_CASLE)
-                Helper::playMove(board,Color::WHITE, ret.first, ret.second.first, nullptr, nullptr, 100);
-            else if(ret.first.first != -1)
-                Helper::playMove(board, Color::WHITE, ret.first, ret.second.first, board.board[ret.first.first][ret.first.second], nullptr, 100);
-            else{
-                cout<<"StaleMate"<<endl;
-                return;
-            }
-        }else if(c == 2){// black move
-            Engine::maxDepth = 2;
-            int movesCnt = 0;
-            while(Engine::maxDepth<6||duration.count()*movesCnt<=100){
-                if(Engine::maxDepth!=2)
-                    cout<<"Calculating..., Depth : "<<Engine::maxDepth<<",Expected Time : "<<duration.count()*movesCnt<<" Seconds"<<endl;
-
-                int oldDepth = Engine::maxDepth;
-                auto start = chrono::high_resolution_clock::now();
-
-                ret = Engine::getMove(board, Color::BLACK);
-                auto end = chrono::high_resolution_clock::now();
-                duration = chrono::duration_cast<chrono::microseconds>(end - start);
-                vector<pair<int, pair<pair<int, int>, pair<int, int>>>> moves(Engine::maxValidMovesInChess);
-                int blackSize = 0, whiteSize = 0;
-                Helper::generateMoves(board, Color::BLACK, moves, blackSize, 1, 0, 0);
-                Helper::generateMoves(board, Color::WHITE, moves, whiteSize, 1, 0, 0);
-                movesCnt = max(blackSize, whiteSize);
-                Engine::maxDepth = oldDepth + 2;
-                break;
-            }
-            if(ret.second.first.first == KING_SIDE_CASLE||ret.second.first.first==QUEEN_SIDE_CASLE)
-                 Helper::playMove(board,Color::BLACK, ret.first, ret.second.first, nullptr, nullptr, 100);
-            else if(ret.first.first != -1)
-                Helper::playMove(board, Color::BLACK, ret.first, ret.second.first, board.board[ret.first.first][ret.first.second], nullptr, 100);
-            else{
-                cout<<"No moves"<<endl;
-                return;
-            }
-        }else{// Play a move manually 
-            cout<<"Enter the from and to positions: ";
-            string stringMove;
-            cin>>stringMove;
-
-            auto move = Helper::decodeMove(stringMove);
-            from = move.first;
-            to = move.second;
-                
-
-            Helper::playMove(board, board.board[from.first][from.second]->color, from, to, board.board[from.first][from.second], nullptr, 100);
-            ret.second.second = 1;
-        }
-        board.prepareMoves();
         board.printBoard();
+        cout<<endl;
+        if(lastMove != "") cout<<lastMove<<endl;
+        if(legal.empty()){
+            if(check) cout<<"Checkmate! "<<(turn == Color::WHITE ? "Black" : "White")<<" wins."<<endl;
+            else cout<<"Stalemate, the game is a draw."<<endl;
+            return;
+        }
+        if(Helper::isDraw(board)){ cout<<"Only the kings are left, the game is a draw."<<endl; return; }
+        if(check) cout<<player<<" is in check!"<<endl;
 
-        cout<<"Time: " << duration.count() << " seconds"<<endl;
+        pair<int, int> from, to;
+        bool engineMove = enginePlays[turn];
+        while(!engineMove){
+            cout<<player<<" to move (or help): "<<flush;
+            if(!readInput(input) || input == "quit"){ cout<<"Bye!"<<endl; return; }
+            if(input == "") continue;
+            if(input == "help"){ cout<<help; continue; }
+            if(input == "go"){ engineMove = true; break; }
 
-        if(ret.second.second == WHITECHECKMATE) { cout << "White Win :)" << endl; return; }
-        if(ret.second.second == BLACKCHECKMATE) { cout << "Black Win :)" << endl; return; }
-        if(Helper::isDraw(board)) { cout << "Draw!" << endl; return; }
+            if(input.size() == 5 && input[4] == 'q') input.pop_back(); // e7e8q
+            if(input == "oo" || input == "00") to = {KING_SIDE_CASLE, -1}, from = {-1, -1};
+            else if(input == "ooo" || input == "000") to = {QUEEN_SIDE_CASLE, -1}, from = {-1, -1};
+            else{
+                bool valid = input.size() == 2 || input.size() == 4;
+                for(size_t i = 0;valid && i<input.size();i+=2)
+                    valid = input[i] >= 'a' && input[i] <= 'h' && input[i+1] >= '1' && input[i+1] <= '8';
+                if(!valid){
+                    cout<<"I don't understand \""<<input<<"\". Type a move like e2e4 (letters a-h, numbers 1-8), or help."<<endl;
+                    continue;
+                }
+                if(input.size() == 2) input += input;
+                else input += "m";
 
-        cout<<"0 Print valid moves for specific Piece"<<endl;
-        cout<<"1 The engine will play white move"<<endl;
-        cout<<"2 The engine will play black move"<<endl;
-        cout<<"3 Play a move manually"<<endl;
+                auto move = Helper::decodeMove(input);
+                from = move.first;
+                to = move.second;
+                auto piece = board.board[from.first][from.second];
+                bool king = piece && piece->name == "K" && piece->color == turn;
+
+                if(input.size() == 4){// Only a square was typed, show the moves of its piece
+                    if(!piece || piece->color != turn){ cout<<moveError(board, turn, from, to)<<endl; continue; }
+                    string squares;
+                    for(auto& m:legal) if(m.first == from) squares += " " + squareName(m.second);
+                    if(king && Helper::isLegalMove(board, turn, {-1, -1}, {KING_SIDE_CASLE, -1})) squares += " o-o";
+                    if(king && Helper::isLegalMove(board, turn, {-1, -1}, {QUEEN_SIDE_CASLE, -1})) squares += " o-o-o";
+                    cout<<squareName(from)<<(squares == "" ? " has no legal moves." : " can go to:" + squares)<<endl;
+                    continue;
+                }
+                // Castling typed as a king move, like e1g1
+                if(king && from == make_pair(4, turn == Color::WHITE ? 0 : 7) && to.second == from.second && abs(to.first - from.first) == 2){
+                    to = {to.first == 6 ? KING_SIDE_CASLE : QUEEN_SIDE_CASLE, -1};
+                    from = {-1, -1};
+                }
+            }
+
+            string error = moveError(board, turn, from, to);
+            if(error == "") break;
+            cout<<error<<endl;
+        }
+
+        if(engineMove){
+            cout<<"Engine is thinking (up to 5 seconds)..."<<endl;
+            auto best = Engine::getTimedMove(board, turn, 5);
+            from = best.first;
+            to = best.second.first;
+            if(!Helper::isLegalMove(board, turn, from, to)) from = legal[0].first, to = legal[0].second;
+        }
+
+        lastMove = player + (engineMove ? " (engine)" : "") + " played " + moveName(from, to);
+        Helper::playMove(board, turn, from, to, from.first == -1 ? nullptr : board.board[from.first][from.second], nullptr, 100);
+        turn = turn == Color::WHITE ? Color::BLACK : Color::WHITE;
     }
-    
 }
 
 void Game::testFullGame() {

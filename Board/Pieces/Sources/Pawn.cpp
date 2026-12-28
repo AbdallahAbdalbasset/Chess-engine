@@ -32,6 +32,11 @@ void Pawn::prepareMoves(Board& board){
     !Helper::isEmptySquare(board, position.first - 1, position.second + increment)){
         moves.push_back({position.first - 1, position.second + increment});
     }
+    // En passant
+    if(board.enPassant.second == ((color == Color::WHITE) ? 5 : 2) && position.second + increment == board.enPassant.second &&
+    abs(position.first - board.enPassant.first) == 1 && Helper::isEmptySquare(board, board.enPassant.first, board.enPassant.second)){
+        moves.push_back(board.enPassant);
+    }
 
     
 }

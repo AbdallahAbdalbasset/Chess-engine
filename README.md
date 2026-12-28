@@ -2,6 +2,8 @@
 
 A chess game for the terminal, written in C++17. Play against the built-in engine or against a friend on the same computer. It uses only the C++ standard library.
 
+> **Want to play in your browser?** Try the web version, with a graphical board, premoves and sounds: [Chess-Engine-Web](https://github.com/AbdallahAbdalbasset/Chess-Engine-Web)
+
 ```
       a     b     c     d     e     f     g     h
 
@@ -103,4 +105,3 @@ Not supported yet:
 - Opening book
 - Transposition table, to avoid searching the same position twice
 - Bitboards, for faster move generation
-- Graphical interface
